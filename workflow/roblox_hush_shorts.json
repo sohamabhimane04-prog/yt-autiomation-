@@ -1,0 +1,581 @@
+{
+  "name": "roblox hus (claud ai)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "fafb6191-3351-4541-a772-67e0129ed4b6",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "76434ba7-6571-4889-b84a-e59fdb23c4d1",
+              "name": "youtube_privacy",
+              "value": "public",
+              "type": "string"
+            },
+            {
+              "id": "b42dcac3-eaf0-4b91-96f8-ffbda770fc4d",
+              "name": "narrator_voice",
+              "value": "Joanna",
+              "type": "string"
+            },
+            {
+              "id": "9c2d68e7-b970-4dd3-9e1f-23989b699a70",
+              "name": "background_video_url",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "c06f8d12-8d1b-450a-8dfd-f2d5ff1643ef",
+              "name": "shotstack_base_url",
+              "value": "https://api.shotstack.io/edit/stage",
+              "type": "string"
+            },
+            {
+              "id": "24021044-9066-46e6-bb30-38fff73a8abf",
+              "name": "claude_model",
+              "value": "claude-sonnet-5-5",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "71de8b6e-43c4-4af0-8a54-78391c34e9a4",
+      "name": "Settings1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "llama3.2"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Write a brand new popular Roblox hush hush story now. Make the setting, mystery and twist different from typical ones. Random seed for variety: {{ $now.toMillis() }}"
+            }
+          ]
+        },
+        "options": {
+          "system": "You write original Roblox \"hush hush\" style story-time scripts for YouTube Shorts.\nA hush hush story is a short, whispered-secret style tale told in first person about something strange or emotional that happened in a Roblox-style game world (a roleplay town, an obby, a hangout map). It has a hook in the first sentence, rising mystery, and a twist or emotional ending.\n\nRULES:\n- Original characters and plot only. No real people, no real usernames, no copyrighted characters.\n- Safe for a general audience: no gore, no violence, no hate, no bullying details, no personal data.\n- Spoken narration must be 115 to 135 words total so it reads in about 55 seconds.\n- Simple spoken sentences. No emojis, no stage directions, no scene labels inside the narration.\n\nOUTPUT: return ONE valid JSON object only. No Markdown, no code fences, no text outside the JSON.\nExact shape:\n{\"title\": string (max 85 characters, curiosity hook), \"description\": string (2 to 3 sentences, spoiler-free), \"hashtags\": [5 to 8 strings each starting with #, include #roblox and #shorts], \"tags\": [8 to 12 plain keyword strings], \"hook\": string (the first spoken sentence), \"narration\": string (the full 115-135 word story)}",
+          "temperature": 0.9,
+          "think": false,
+          "num_predict": 1200,
+          "format": "json"
+        }
+      },
+      "id": "7f621ab2-f5ae-4c12-88d9-535c633ed5b3",
+      "name": "Generate Roblox Story (Ollama)1",
+      "type": "@n8n/n8n-nodes-langchain.ollama",
+      "typeVersion": 1,
+      "position": [
+        432,
+        16
+      ],
+      "credentials": {
+        "ollamaApi": {
+          "id": "8l27ZPJiFzWuSkFy",
+          "name": "Ollama account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nlet raw = input.content ?? input.message?.content ?? input.message?.text ?? input.text ?? input.response ?? input.output;\nif (!raw) throw new Error('No story content received from Ollama.');\n\nlet story;\nif (typeof raw === 'object') {\n  story = raw;\n} else {\n  raw = String(raw).trim().replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/\\s*```$/i, '');\n  const start = raw.indexOf('{');\n  if (start === -1) throw new Error('No JSON object found in Ollama response.');\n  const text = raw.slice(start);\n  let depth = 0, inStr = false, esc = false, end = -1;\n  for (let i = 0; i < text.length; i++) {\n    const c = text[i];\n    if (esc) { esc = false; continue; }\n    if (c === '\\\\' && inStr) { esc = true; continue; }\n    if (c === '\"') { inStr = !inStr; continue; }\n    if (!inStr) {\n      if (c === '{') depth++;\n      if (c === '}') { depth--; if (depth === 0) { end = i; break; } }\n    }\n  }\n  if (end === -1) throw new Error('Ollama returned incomplete JSON. Run again.');\n  try { story = JSON.parse(text.slice(0, end + 1)); }\n  catch (e) { throw new Error('JSON parsing failed: ' + e.message); }\n}\n\nconst clean = s => String(s || '').replace(/\\s+/g, ' ').trim();\nlet title = clean(story.title);\nconst description = clean(story.description);\nconst narration = clean(story.narration || story.story);\nconst hook = clean(story.hook) || narration.split(/(?<=[.!?])\\s/)[0] || '';\n\nlet hashtags = (Array.isArray(story.hashtags) ? story.hashtags : [])\n  .map(h => clean(h).replace(/\\s+/g, '')).filter(Boolean)\n  .map(h => h.startsWith('#') ? h : '#' + h);\nfor (const must of ['#roblox', '#shorts']) {\n  if (!hashtags.map(h => h.toLowerCase()).includes(must)) hashtags.push(must);\n}\nhashtags = [...new Set(hashtags)].slice(0, 10);\n\nconst tags = (Array.isArray(story.tags) ? story.tags : [])\n  .map(t => clean(t).replace(/^#/, '')).filter(Boolean).slice(0, 15);\n\nconst wordCount = narration ? narration.split(' ').length : 0;\nconst errors = [];\nif (!title) errors.push('title');\nif (!description) errors.push('description');\nif (wordCount < 90 || wordCount > 150) errors.push('narration length ' + wordCount + ' words (need 90-150)');\n\n// Final upload package (title / description / hashtags / tags)\nif (title.length > 90) title = title.slice(0, 87).trim() + '...';\nconst uploadTitle = (title + ' #shorts').length <= 100 ? title + ' #shorts' : title;\nconst uploadDescription = description + '\\n\\n' + hashtags.join(' ');\n\nconst ok = errors.length === 0;\nreturn [{ json: {\n  is_valid: ok,\n  validation_error: ok ? '' : 'Story invalid: ' + errors.join(', '),\n  title, description, hook, narration, word_count: wordCount,\n  hashtags, tags,\n  upload_title: uploadTitle,\n  upload_description: uploadDescription,\n  upload_tags: tags.join(',')\n}}];\n"
+      },
+      "id": "b5ffc78b-e563-4577-9abd-0c059b7c5b82",
+      "name": "Parse Story1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        704,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2881beb5-7b6e-4595-b282-58fb69623f7d",
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2601c7e-5aeb-4021-a93e-4dea448f38e5",
+      "name": "Story Valid?1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        928,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $json.validation_error }}"
+      },
+      "id": "61fbc0e8-778d-45aa-b20b-1af271776dcf",
+      "name": "Stop - Invalid Story1",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1168,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $('Settings1').first().json.claude_model, max_tokens: 4000, system: \"You are the video director for a 1-minute vertical YouTube Short (9:16). You receive a finished spoken narration. Split it, in order and without changing, adding or dropping any words, into short on-screen caption chunks of 3 to 7 words. Give every chunk a start time and length in seconds so the captions follow natural speech pace (about 2.3 words per second, a short pause after sentence ends) and the whole video ends by 58 seconds. Return ONE JSON object only, no Markdown: {\\\"captions\\\":[{\\\"text\\\":string,\\\"start\\\":number,\\\"length\\\":number}],\\\"total_seconds\\\":number}\", messages: [{ role: 'user', content: 'Narration:\\n' + $json.narration }] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "928aa2f1-f2eb-4643-b000-330b03cf1f9b",
+      "name": "Claude Video Director1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1152,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst story = $('Parse Story1').first().json;\nconst s = $('Settings1').first().json;\nconst W = 58;\n\n// 1. Captions from Claude (fallback: even split)\nlet captions = [];\n\ntry {\n  let t = ($json.content || [])\n    .filter(c => c.type === 'text')\n    .map(c => c.text)\n    .join('');\n\n  t = t.replace(/```json/gi, '').replace(/```/g, '').trim();\n\n  const o = JSON.parse(\n    t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)\n  );\n\n  captions = (o.captions || [])\n    .filter(c =>\n      c.text &&\n      Number.isFinite(Number(c.start)) &&\n      Number(c.length) > 0\n    )\n    .map(c => ({\n      text: String(c.text),\n      start: Number(c.start),\n      length: Number(c.length)\n    }));\n\n} catch (e) {\n  captions = [];\n}\n\n// Fallback captions\nif (!captions.length) {\n  const words = story.narration.split(/\\s+/).filter(Boolean);\n  const chunk = 5;\n  const per = W / Math.ceil(words.length / chunk);\n\n  for (let i = 0; i * chunk < words.length; i++) {\n    captions.push({\n      text: words.slice(i * chunk, i * chunk + chunk).join(' '),\n      start: +(i * per).toFixed(2),\n      length: +per.toFixed(2)\n    });\n  }\n}\n\ncaptions = captions\n  .filter(c => c.start < W)\n  .map(c => ({\n    ...c,\n    length: Math.min(c.length, W - c.start)\n  }));\n\n// 2. Caption clips\nconst css =\n  \"p{font-family:'Montserrat ExtraBold',sans-serif;font-size:64px;color:#ffffff;text-align:center;text-shadow:0 0 10px #000,0 0 10px #000;line-height:1.2;margin:0;}\";\n\nconst captionClips = captions.map(c => ({\n  asset: {\n    type: 'html',\n    html: '<p>' + c.text.replace(/</g, '&lt;') + '</p>',\n    css,\n    width: 900,\n    height: 400\n  },\n  start: c.start,\n  length: c.length,\n  position: 'center'\n}));\n\n// 3. Background video (optional)\nconst bgClips = s.background_video_url\n  ? [{\n      asset: {\n        type: 'video',\n        src: s.background_video_url,\n        volume: 0\n      },\n      start: 0,\n      length: W,\n      fit: 'cover'\n    }]\n  : [];\n\n// 4. Voice narration\nconst voiceClip = {\n  asset: {\n    type: 'text-to-speech',\n    text: story.narration,\n    voice: s.narrator_voice || 'Joanna'\n  },\n  start: 0,\n  length: 'auto'\n};\n\n// 5. Build tracks\nconst tracks = [\n  { clips: captionClips },\n  { clips: bgClips },\n  { clips: [voiceClip] }\n];\n\n// IMPORTANT: Remove all empty tracks\nconst validTracks = tracks.filter(\n  track => Array.isArray(track.clips) && track.clips.length > 0\n);\n\n// 6. Final render payload\nreturn [{\n  json: {\n    caption_count: captions.length,\n\n    render_payload: {\n      timeline: {\n        background: '#0b0f1a',\n        tracks: validTracks\n      },\n\n      output: {\n        format: 'mp4',\n        resolution: 'hd',\n        aspectRatio: '9:16'\n      }\n    }\n  }\n}];\n"
+      },
+      "id": "02bf1b46-9fa8-4a7f-bc5b-7d71facafc60",
+      "name": "Build Render Payload1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1376,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings1').first().json.shotstack_base_url }}/render",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.render_payload }}",
+        "options": {}
+      },
+      "id": "2d8aaa86-1fbc-4a57-807a-07ba31a05fb8",
+      "name": "Start Video Render1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1584,
+        0
+      ],
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "z5qvhBwzQYNfdg21",
+          "name": "simplified custom auth"
+        },
+        "httpHeaderAuth": {
+          "id": "JEa0puzReslNK8AT",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 30
+      },
+      "id": "d43203aa-4d39-4593-9c47-213d4ddbf457",
+      "name": "Wait1",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1808,
+        0
+      ],
+      "webhookId": "619b9179-48b9-4791-b64a-b4aed5fca5db"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Settings1').first().json.shotstack_base_url }}/render/{{ $('Start Video Render1').first().json.response.id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "id": "9352ffaa-9ea7-4e67-9ac6-903b57fff8e9",
+      "name": "Check Render Status1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2032,
+        0
+      ],
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "z5qvhBwzQYNfdg21",
+          "name": "simplified custom auth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8304b7dd-f94c-4e1f-8edd-cd7889f6b7ef",
+                    "leftValue": "={{ $json.response.status }}",
+                    "rightValue": "done",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "done"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2167a65c-fdd7-4522-8076-7e05934f86b3",
+                    "leftValue": "={{ $json.response.status }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "failed"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "still rendering"
+        }
+      },
+      "id": "bf17e1e1-10c1-4c43-9e8a-5978725da1a8",
+      "name": "Render Status1",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2256,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Video render failed: {{ $json.response.error || 'unknown error' }}"
+      },
+      "id": "715f67d4-76d9-4a0e-a4a4-d8250e17d0e9",
+      "name": "Stop - Render Failed1",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2464,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.response.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 300000
+        }
+      },
+      "id": "ba61aabf-b35f-42c9-b26d-615657774d7d",
+      "name": "Download Video1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2464,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Parse Story1').first().json.upload_title }}",
+        "categoryId": "24",
+        "options": {
+          "description": "={{ $('Parse Story1').first().json.upload_description }}",
+          "privacyStatus": "={{ $('Settings1').first().json.youtube_privacy }}",
+          "selfDeclaredMadeForKids": false,
+          "tags": "={{ $('Parse Story1').first().json.upload_tags }}"
+        }
+      },
+      "id": "8abdf2ba-5bb1-4115-a763-6cc8fcaa356d",
+      "name": "Upload to YouTube1",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        2688,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const narration = $input.first().json.narration;\nconst PACE = 2.3;\nconst PAUSE = 0.3;\nconst MAX = 58;\n\nconst chunks = [];\nfor (const sentence of narration.split(/(?<=[.!?][\"'”’]?)\\s+/)) {\n  const words = sentence.split(' ').filter(Boolean);\n  if (!words.length) continue;\n  const size = Math.ceil(words.length / Math.ceil(words.length / 6));\n  for (let i = 0; i < words.length; i += size) {\n    const part = words.slice(i, i + size);\n    chunks.push({\n      text: part.join(' '),\n      duration: part.length / PACE,\n      pause: i + size >= words.length ? PAUSE : 0\n    });\n  }\n}\n\nconst total = chunks.reduce((sum, c) => sum + c.duration + c.pause, 0);\nconst scale = Math.min(1, MAX / total);\n\nlet time = 0;\nconst captions = chunks.map(c => {\n  const caption = {\n    text: c.text,\n    start: +time.toFixed(2),\n    length: +(c.duration * scale).toFixed(2)\n  };\n  time += (c.duration + c.pause) * scale;\n  return caption;\n});\n\nreturn [{ json: {\n  content: [{ type: 'text', text: JSON.stringify({ captions, total_seconds: +time.toFixed(2) }) }]\n}}];"
+      },
+      "id": "c5f893e9-4f1c-4301-af2d-26d4468a0b8e",
+      "name": "Test Video Director",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        -208
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Settings1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings1": {
+      "main": [
+        [
+          {
+            "node": "Generate Roblox Story (Ollama)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Roblox Story (Ollama)1": {
+      "main": [
+        [
+          {
+            "node": "Parse Story1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Story1": {
+      "main": [
+        [
+          {
+            "node": "Story Valid?1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Story Valid?1": {
+      "main": [
+        [
+          {
+            "node": "Claude Video Director1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop - Invalid Story1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Video Director1": {
+      "main": [
+        [
+          {
+            "node": "Build Render Payload1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Render Payload1": {
+      "main": [
+        [
+          {
+            "node": "Start Video Render1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Video Render1": {
+      "main": [
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait1": {
+      "main": [
+        [
+          {
+            "node": "Check Render Status1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Render Status1": {
+      "main": [
+        [
+          {
+            "node": "Render Status1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Status1": {
+      "main": [
+        [
+          {
+            "node": "Download Video1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop - Render Failed1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Video1": {
+      "main": [
+        [
+          {
+            "node": "Upload to YouTube1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Video Director": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "719df3b6-139d-494e-b94e-46c8a1bb1f45",
+  "meta": {
+    "instanceId": "44beba08f9eba37a4b04478fc64c84950e1dfc06b1a383f6eb49083bdaf767c4"
+  },
+  "nodeGroups": [],
+  "id": "JnXS2lGfL531Jrrr",
+  "tags": []
+}
